@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101510">
+<link rel="manifest" href="manifest.json">
+<title>Discipline</title>
+<style>
+:root {
+ --bg:#101510;
+ --panel:#1a211c;
+ --green:#55c782;
+ --muted:#9ba69e;
+ --line:#303a32;
+}
+* {box-sizing:border-box}
+body {
+ margin:0;background:var(--bg);color:#f3f6f3;
+ font-family:Arial,sans-serif;padding:20px;
+ max-width:650px;margin:auto
+}
+header {padding:18px 0}
+h1 {font-size:30px;letter-spacing:3px;margin:0}
+h2 {font-size:17px;margin:8px 0 14px}
+p,.muted {color:var(--muted);font-size:13px}
+section {
+ background:var(--panel);border:1px solid var(--line);
+ border-radius:15px;padding:16px;margin:13px 0
+}
+.top {display:flex;justify-content:space-between;align-items:center}
+.green {color:var(--green)}
+.progress {
+ height:8px;background:#303a32;border-radius:20px;
+ overflow:hidden;margin:12px 0
+}
+.progress div {
+ height:100%;background:var(--green);width:0;transition:.2s
+}
+.item {
+ display:flex;justify-content:space-between;align-items:center;
+ padding:11px 0;border-bottom:1px solid var(--line);gap:10px
+}
+.item:last-child {border:0}
+button {
+ background:#26372c;color:white;border:1px solid #405b48;
+ border-radius:9px;padding:10px 13px;font-weight:bold;cursor:pointer
+}
+button.active,.done {
+ background:#24643e!important;border-color:var(--green)!important
+}
+button:disabled {opacity:.35}
+input {
+ background:#101510;color:white;border:1px solid var(--line);
+ border-radius:8px;padding:11px;width:100%;margin:5px 0
+}
+input[type=checkbox] {width:20px;height:20px;accent-color:var(--green)}
+input[type=number] {max-width:125px}
+nav {display:flex;gap:6px;flex-wrap:wrap;margin:15px 0}
+nav button {flex:1}
+.stat {font-size:25px;font-weight:bold;color:var(--green)}
+.bar {display:flex;align-items:end;gap:5px;height:115px;margin:15px 0}
+.bar div {flex:1;background:var(--green);border-radius:5px 5px 0 0;min-height:3px}
+.small {font-size:11px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+ <div class="top">
+  <div>
+   <p class="green">PERSONAL PERFORMANCE TRACKER</p>
+   <h1>DISCIPLINE.</h1>
+   <p>Consistency is everything.</p>
+  </div>
+  <div style="font-size:35px">◈</div>
+ </div>
+ <div class="muted" id="today"></div>
+</header>
+
+<nav>
+ <button onclick="show('home')" id="nav-home" class="active">I dag</button>
+ <button onclick="show('stats')" id="nav-stats">Statistik</button>
+ <button onclick="show('weight')" id="nav-weight">Vægt</button>
+</nav>
+
+<main id="home">
+ <section>
+  <div class="top">
+   <b>DAGLIGT FREMSKRIDT</b>
+   <span class="green" id="percent">0%</span>
+  </div>
+  <div class="progress"><div id="progress"></div></div>
+  <p id="count">0 vaner gennemført</p>
+ </section>
+
+ <section>
+  <h2>DAILY HABITS</h2>
+  <div id="habits"></div>
+ </section>
+
+ <section>
+  <div class="top">
+   <h2>WATER TRACKER</h2>
+   <span class="green">2.000 ML</span>
+  </div>
+  <div class="stat"><span id="water">0</span> <small>ml</small></div>
+  <div class="progress"><div id="waterbar"></div></div>
+  <input id="waterInput" type="number" placeholder="Tilføj ml vand">
+  <button onclick="addWater()">+ Tilføj vand</button>
+  <button onclick="setWater(0)">Nulstil</button>
+ </section>
+
+ <section>
+  <div class="top">
+   <h2>STEPS</h2><span class="green">8.000 MÅL</span>
+  </div>
+  <div class="stat"><span id="stepValue">0</span> <small>skridt</small></div>
+  <input id="stepsInput" type="number" placeholder="Dagens antal skridt">
+  <button onclick="saveSteps()">Gem skridt</button>
+ </section>
+
+ <section>
+  <h2>WEEKLY TRAINING</h2>
+  <div id="training"></div>
+ </section>
+</main>
+
+<main id="stats" hidden>
+ <section>
+  <h2>YOUR PROGRESS</h2>
+  <nav>
+   <button onclick="statsMode='week';renderStats()" id="weekBtn" class="active">Uge</button>
+   <button onclick="statsMode='month';renderStats()" id="monthBtn">Måned</button>
+   <button onclick="statsMode='year';renderStats()" id="yearBtn">År</button>
+  </nav>
+  <div class="stat" id="statsPercent">0%</div>
+  <p id="statsDescription">Gennemførte vaner</p>
+  <div class="progress"><div id="statsBar"></div></div>
+  <div id="statsDetails"></div>
+  <div class="bar" id="chart"></div>
+ </section>
+</main>
+
+<main id="weight" hidden>
+ <section>
+  <h2>WEEKLY WEIGH-IN</h2>
+  <p>Registrér din vægt hver søndag.</p>
+  <label>Vægt i kg</label>
+  <input type="number" step=".1" id="weightInput" placeholder="Fx 82.5">
+  <button onclick="saveWeight()">Gem søndagsvægt</button>
+  <div id="weightHistory"></div>
+ </section>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const today=()=>new Date().toLocaleDateString('sv-SE');
+const dateKey=today();
+const getDB=()=>JSON.parse(localStorage.getItem('discipline')||'{}');
+const saveDB=db=>localStorage.setItem('discipline',JSON.stringify(db));
+let db=getDB();
+let statsMode='week';
+
+function dayData(){
+ db=getDB();
+ db.days ||= {};
+ return db.days;
+}
+function current(){
+ const d=dayData();
+ return d[dateKey] ||= {checks:{},water:0,steps:0};
+}
+
+const habitGroups=[
+ {name:'MAD',items:['Morgen','Middag','Aften','Piller','Kreatin']},
+ {name:'VAND',items:['2L vand']},
+ {name:'SØVN',items:['8 timer søvn']},
+ {name:'BØRSTE TÆNDER',items:['Morgen + tungeskrab','Aften + tandtråd']},
+ {name:'UDSTRÆK',items:['10 minutter udstræk']},
+ {name:'SKRIDT',items:['8.000 skridt']}
+];
+
+function renderHabits(){
+ let d=current(),html='',done=0,total=0;
+ habitGroups.forEach(g=>{
+  html+=`<div class="item"><b>${g.name}</b></div>`;
+  g.items.forEach(item=>{
+   total++;let checked=!!d.checks[item];if(checked)done++;
+   html+=`<div class="item"><span>${item}</span>
+   <input type="checkbox" ${checked?'checked':''}
+   onchange="toggleHabit('${item}',this.checked)"></div>`;
+  });
+ });
+ $('habits').innerHTML=html;
+ $('percent').textContent=Math.round(done/total*100)+'%';
+ $('progress').style.width=(done/total*100)+'%';
+ $('count').textContent=done+' af '+total+' vaner gennemført';
+}
+
+function toggleHabit(item,val){
+ let d=current();d.checks[item]=val;saveDB(db);renderAll();
+}
+function addWater(){
+ let amount=Number($('waterInput').value);
+ if(amount<=0)return;
+ let d=current();d.water+=amount;
+ $('waterInput').value='';saveDB(db);renderAll();
+}
+function setWater(n){current().water=n;saveDB(db);renderAll()}
+function saveSteps(){
+ current().steps=Math.max(0,Number($('stepsInput').value)||0);
+ saveDB(db);renderAll();
+}
+function weekKey(date){
+ let d=new Date(date+'T12:00:00');
+ d.setDate(d.getDate()+4-(d.getDay()||7));
+ let y=d.getFullYear();
+ let start=new Date(y,0,1);
+ return y+'-W'+String(Math.ceil((((d-start)/86400000)+1)/7)).padStart(2,'0');
+}
+function trainingData(){
+ db=getDB();db.training ||= {};
+ let key=weekKey(dateKey);
+ return db.training[key] ||= {gym:0,cardio:false,mdf:false};
+}
+function renderTraining(){
+ let t=trainingData();
+ $('training').innerHTML=`
+ <div class="item"><span>Gym · ${t.gym}/3</span>
+ <button onclick="gymAdd()" ${t.gym>=3?'disabled':''}>+ Gym</button></div>
+ <div class="item"><span>Cardio</span>
+ <button class="${t.cardio?'active':''}" onclick="trainingToggle('cardio')">${t.cardio?'Gennemført ✓':'Registrér'}</button></div>
+ <div class="item"><span>MDF</span>
+ <button class="${t.mdf?'active':''}" onclick="trainingToggle('mdf')">${t.mdf?'Gennemført ✓':'Registrér'}</button></div>`;
+}
+function gymAdd(){
+ let t=trainingData();t.gym=Math.min(3,t.gym+1);saveDB(db);renderAll();
+}
+function trainingToggle(k){
+ let t=trainingData();t[k]=!t[k];saveDB(db);renderAll();
+}
+function renderAll(){
+ db=getDB();let d=current();
+ renderHabits();renderTraining();
+ $('water').textContent=d.water.toLocaleString('da-DK');
+ $('waterbar').style.width=Math.min(100,d.water/20)+'%';
+ $('stepValue').textContent=d.steps.toLocaleString('da-DK');
+ $('stepsInput').value=d.steps||'';
+}
+function show(page){
+ ['home','stats','weight'].forEach(p=>{
+  $(p).hidden=p!==page;
+  $('nav-'+p).classList.toggle('active',p===page);
+ });
+ if(page==='stats')renderStats();
+ if(page==='weight')renderWeights();
+}
+function allDays(){return Object.entries(getDB().days||{})}
+function isInMode(date,mode){
+ let d=new Date(date+'T12:00:00'),now=new Date();
+ if(mode==='year')return d.getFullYear()===now.getFullYear();
+ if(mode==='month')return d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth();
+ return weekKey(date)===weekKey(today());
+}
+function renderStats(){
+ ['week','month','year'].forEach(x=>$(x+'Btn').classList.toggle('active',statsMode===x));
+ let entries=allDays().filter(([date])=>isInMode(date,statsMode));
+ let total=entries.length*11,done=0;
+ entries.forEach(([date,d])=>done+=Object.values(d.checks||{}).filter(Boolean).length);
+ let pct=total?Math.round(done/total*100):0;
+ $('statsPercent').textContent=pct+'%';
+ $('statsBar').style.width=pct+'%';
+ $('statsDescription').textContent=done+' registrerede vaner ud af '+total+' mulige på registrerede dage';
+ let steps=entries.reduce((a,[,d])=>a+(d.steps||0),0);
+ let water=entries.reduce((a,[,d])=>a+(d.water||0),0);
+ $('statsDetails').innerHTML=`
+ <div class="item"><span>Samlede skridt</span><b>${steps.toLocaleString('da-DK')}</b></div>
+ <div class="item"><span>Samlet vand</span><b>${water.toLocaleString('da-DK')} ml</b></div>
+ <div class="item"><span>Registrerede dage</span><b>${entries.length}</b></div>`;
+ let groups=Array.from({length:statsMode==='week'?7:12},()=>0);
+ entries.forEach(([date,d])=>{
+  let dt=new Date(date+'T12:00:00');
+  let i=(dt.getDay()+6)%7;
+  groups[statsMode==='week'?i:dt.getMonth()]+=Object.values(d.checks||{}).filter(Boolean).length;
+ });
+ $('chart').innerHTML=groups.map(v=>
+ `<div style="height:${Math.max(3,Math.min(100,v*3))}%" title="${v} vaner"></div>`
+ ).join('');
+}
+function saveWeight(){
+ let v=Number($('weightInput').value);
+ if(!v||v<1)return alert('Indtast en gyldig vægt.');
+ let d=new Date();
+ if(d.getDay()!==0)return alert('Vægt kan registreres om søndagen.');
+ db=getDB();db.weights ||= {};db.weights[today()]=v;
+ saveDB(db);$('weightInput').value='';renderWeights();
+}
+function renderWeights(){
+ db=getDB();let weights=db.weights||{};
+ let list=Object.entries(weights).sort((a,b)=>b[0].localeCompare(a[0]));
+ $('weightHistory').innerHTML=list.length?
+ '<h2>VÆGTUDVIKLING</h2>'+list.map(([d,v])=>
+ `<div class="item"><span>${d}</span><b>${v} kg</b></div>`
+ ).join(''):'<p>Ingen vægtmålinger endnu.</p>';
+}
+$('today').textContent=new Date().toLocaleDateString('da-DK',{
+ weekday:'long',day:'numeric',month:'long',year:'numeric'
+});
+renderAll();
+if('serviceWorker' in navigator){
+ navigator.serviceWorker.register('./sw.js');
+}
+</script>
+</body>
+</html>
